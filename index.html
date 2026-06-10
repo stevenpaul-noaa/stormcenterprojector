@@ -116,13 +116,36 @@
   /* ── Coord row ── */
   .coord-row {
     display: grid;
-    grid-template-columns: 70px 90px 70px 50px;
+    grid-template-columns: 70px 90px 50px;
     gap: 6px;
     align-items: end;
     margin-bottom: 10px;
   }
-  .coord-row.time-row {
-    grid-template-columns: 1fr;
+  .coord-row.decimal {
+    grid-template-columns: 130px 50px;
+  }
+  .fmt-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .fmt-toggle label {
+    font-size: 0.62rem;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-weight: 600;
+  }
+  .fmt-toggle select {
+    background: var(--navy3);
+    border: 1px solid var(--cyan-dim);
+    color: var(--cyan2);
+    font-family: 'Courier New', monospace;
+    font-size: 0.8rem;
+    padding: 4px 8px;
+    border-radius: 4px;
+    cursor: pointer;
   }
 
   .field {
@@ -325,30 +348,50 @@
     <div>
       <div class="section-label">Last Reported Position</div>
 
+      <div class="fmt-toggle">
+        <label>Format</label>
+        <select id="coord-format">
+          <option value="ddmm">DDD MM.MM</option>
+          <option value="ddd">DDD.D</option>
+        </select>
+      </div>
+
       <div style="font-size:0.62rem;color:var(--muted);margin-bottom:6px;letter-spacing:0.05em;">LATITUDE</div>
-      <div class="coord-row">
+
+      <!-- DDD MM.MM mode -->
+      <div class="coord-row" id="lat-ddmm">
         <div class="field">
           <label>DDD</label>
-          <input type="number" id="lat-deg" min="0" max="90" placeholder="25">
+          <input type="number" id="lat-deg" min="0" max="90" placeholder="21">
         </div>
         <div class="field">
           <label>MM.MM</label>
-          <input type="number" id="lat-min" min="0" max="59.99" step="0.01" placeholder="30.00">
+          <input type="number" id="lat-min" min="0" max="59.99" step="0.01" placeholder="00.00">
         </div>
         <div class="field">
           <label>&nbsp;</label>
-          <select id="lat-hem">
-            <option value="N">N</option>
-            <option value="S">S</option>
-          </select>
+          <select id="lat-hem"><option value="N">N</option><option value="S">S</option></select>
+        </div>
+      </div>
+      <!-- DDD.D mode -->
+      <div class="coord-row decimal" id="lat-ddd" style="display:none;">
+        <div class="field">
+          <label>DDD.D</label>
+          <input type="number" id="lat-dec" min="-90" max="90" step="0.1" placeholder="21.0">
+        </div>
+        <div class="field">
+          <label>&nbsp;</label>
+          <select id="lat-hem-dec"><option value="N">N</option><option value="S">S</option></select>
         </div>
       </div>
 
-      <div style="font-size:0.62rem;color:var(--muted);margin-bottom:6px;margin-top:2px;letter-spacing:0.05em;">LONGITUDE</div>
-      <div class="coord-row">
+      <div style="font-size:0.62rem;color:var(--muted);margin-bottom:6px;margin-top:8px;letter-spacing:0.05em;">LONGITUDE</div>
+
+      <!-- DDD MM.MM mode -->
+      <div class="coord-row" id="lon-ddmm">
         <div class="field">
           <label>DDD</label>
-          <input type="number" id="lon-deg" min="0" max="180" placeholder="080">
+          <input type="number" id="lon-deg" min="0" max="180" placeholder="069">
         </div>
         <div class="field">
           <label>MM.MM</label>
@@ -356,14 +399,22 @@
         </div>
         <div class="field">
           <label>&nbsp;</label>
-          <select id="lon-hem">
-            <option value="W">W</option>
-            <option value="E">E</option>
-          </select>
+          <select id="lon-hem"><option value="W">W</option><option value="E">E</option></select>
+        </div>
+      </div>
+      <!-- DDD.D mode -->
+      <div class="coord-row decimal" id="lon-ddd" style="display:none;">
+        <div class="field">
+          <label>DDD.D</label>
+          <input type="number" id="lon-dec" min="-180" max="180" step="0.1" placeholder="69.0">
+        </div>
+        <div class="field">
+          <label>&nbsp;</label>
+          <select id="lon-hem-dec"><option value="W">W</option><option value="E">E</option></select>
         </div>
       </div>
 
-      <div class="field" style="margin-top:4px;">
+      <div class="field" style="margin-top:8px;">
         <label>Observation Time (HHMM UTC)</label>
         <input type="text" id="obs-time" maxlength="4" placeholder="1800" style="width:120px;font-size:1.1rem;letter-spacing:0.15em;">
       </div>
@@ -438,7 +489,7 @@ setInterval(updateClock, 1000);
 updateClock();
 
 // ── Map init ──────────────────────────────────────────────
-const map = L.map('map', { zoomControl: true }).setView([25, -70], 5);
+const map = L.map('map', { zoomControl: true }).setView([21, -69], 6);
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
   attribution: '© OpenStreetMap contributors',
   maxZoom: 12
@@ -499,7 +550,9 @@ function gcProject(lat1deg, lon1deg, bearingDeg, distNm) {
 
 // ── Time helpers ───────────────────────────────────────────
 function parseHHMM(str) {
-  str = str.trim().padStart(4,'0');
+  str = str.trim();
+  if (!/^\d{3,4}$/.test(str)) return null;
+  str = str.padStart(4,'0');
   const h = parseInt(str.substring(0,2), 10);
   const m = parseInt(str.substring(2,4), 10);
   if (h > 23 || m > 59) return null;
@@ -529,6 +582,57 @@ function formatCoord(decDeg, isLon) {
   return { deg, min, hem, degStr, minStr, display: `${degStr}° ${minStr}' ${hem}` };
 }
 
+// ── Format toggle ─────────────────────────────────────────
+function toggleCoordFormat() {
+  const fmt   = document.getElementById('coord-format').value;
+  const isDec = fmt === 'ddd';
+
+  if (isDec) {
+    // Converting FROM DDD MM.MM → DDD.D
+    const latDeg = parseFloat(document.getElementById('lat-deg').value);
+    const latMin = parseFloat(document.getElementById('lat-min').value);
+    const lonDeg = parseFloat(document.getElementById('lon-deg').value);
+    const lonMin = parseFloat(document.getElementById('lon-min').value);
+    const latHem = document.getElementById('lat-hem').value;
+    const lonHem = document.getElementById('lon-hem').value;
+
+    if (!isNaN(latDeg)) {
+      const latDec = latDeg + (isNaN(latMin) ? 0 : latMin / 60);
+      document.getElementById('lat-dec').value = latDec.toFixed(1);
+      document.getElementById('lat-hem-dec').value = latHem;
+    }
+    if (!isNaN(lonDeg)) {
+      const lonDec = lonDeg + (isNaN(lonMin) ? 0 : lonMin / 60);
+      document.getElementById('lon-dec').value = lonDec.toFixed(1);
+      document.getElementById('lon-hem-dec').value = lonHem;
+    }
+  } else {
+    // Converting FROM DDD.D → DDD MM.MM
+    const latDec = parseFloat(document.getElementById('lat-dec').value);
+    const lonDec = parseFloat(document.getElementById('lon-dec').value);
+    const latHem = document.getElementById('lat-hem-dec').value;
+    const lonHem = document.getElementById('lon-hem-dec').value;
+
+    if (!isNaN(latDec)) {
+      const absLat = Math.abs(latDec);
+      document.getElementById('lat-deg').value = Math.floor(absLat);
+      document.getElementById('lat-min').value = ((absLat % 1) * 60).toFixed(2);
+      document.getElementById('lat-hem').value = latHem;
+    }
+    if (!isNaN(lonDec)) {
+      const absLon = Math.abs(lonDec);
+      document.getElementById('lon-deg').value = Math.floor(absLon);
+      document.getElementById('lon-min').value = ((absLon % 1) * 60).toFixed(2);
+      document.getElementById('lon-hem').value = lonHem;
+    }
+  }
+
+  document.getElementById('lat-ddmm').style.display = isDec ? 'none' : '';
+  document.getElementById('lat-ddd').style.display  = isDec ? '' : 'none';
+  document.getElementById('lon-ddmm').style.display = isDec ? 'none' : '';
+  document.getElementById('lon-ddd').style.display  = isDec ? '' : 'none';
+}
+
 // ── Main calculate ─────────────────────────────────────────
 function calculate() {
   const errEl = document.getElementById('error-msg');
@@ -540,36 +644,59 @@ function calculate() {
     document.getElementById('result-card').classList.remove('visible');
   }
 
-  const latDeg = parseFloat(document.getElementById('lat-deg').value);
-  const latMin = parseFloat(document.getElementById('lat-min').value);
-  const latHem = document.getElementById('lat-hem').value;
-  const lonDeg = parseFloat(document.getElementById('lon-deg').value);
-  const lonMin = parseFloat(document.getElementById('lon-min').value);
-  const lonHem = document.getElementById('lon-hem').value;
+  const fmt = document.getElementById('coord-format').value;
   const obsTimeStr  = document.getElementById('obs-time').value;
   const projTimeStr = document.getElementById('proj-time').value;
   const direction   = parseFloat(document.getElementById('direction').value);
   const speed       = parseFloat(document.getElementById('speed').value);
 
-  if (isNaN(latDeg)||isNaN(latMin)||isNaN(lonDeg)||isNaN(lonMin))
-    return err('Please enter a complete last reported position.');
+  let lat1, lon1;
+  if (fmt === 'ddd') {
+    const latDec = parseFloat(document.getElementById('lat-dec').value);
+    const lonDec = parseFloat(document.getElementById('lon-dec').value);
+    const latHem = document.getElementById('lat-hem-dec').value;
+    const lonHem = document.getElementById('lon-hem-dec').value;
+    if (isNaN(latDec) || isNaN(lonDec))
+      return err('Please enter a complete last reported position.');
+    lat1 = (latHem === 'N' ? 1 : -1) * Math.abs(latDec);
+    lon1 = (lonHem === 'W' ? -1 : 1) * Math.abs(lonDec);
+  } else {
+    const latDeg = parseFloat(document.getElementById('lat-deg').value);
+    const latMin = parseFloat(document.getElementById('lat-min').value);
+    const latHem = document.getElementById('lat-hem').value;
+    const lonDeg = parseFloat(document.getElementById('lon-deg').value);
+    const lonMin = parseFloat(document.getElementById('lon-min').value);
+    const lonHem = document.getElementById('lon-hem').value;
+    if (isNaN(latDeg) || isNaN(latMin) || isNaN(lonDeg) || isNaN(lonMin))
+      return err('Please enter a complete last reported position.');
+    lat1 = (latHem === 'N' ? 1 : -1) * (latDeg + latMin / 60);
+    lon1 = (lonHem === 'W' ? -1 : 1) * (lonDeg + lonMin / 60);
+  }
+
   if (isNaN(direction)) return err('Please enter storm direction (°).');
   if (isNaN(speed))     return err('Please enter storm speed (kts).');
   if (!obsTimeStr)      return err('Please enter observation time.');
   if (!projTimeStr)     return err('Please enter projected time.');
 
   const elapsed = elapsedHours(obsTimeStr, projTimeStr);
-  if (elapsed === null) return err('Invalid time format. Use HHMM (e.g. 1830).');
-  if (elapsed === 0)    return err('Projected time equals observation time.');
+  if (elapsed === null) {
+    const obsOk = parseHHMM(obsTimeStr) !== null;
+    const prjOk = parseHHMM(projTimeStr) !== null;
+    if (!obsOk && !prjOk) return err('Both times are invalid. Use HHMM (e.g. 1830) — hours 00-23, minutes 00-59.');
+    if (!obsOk) return err('Observation time is invalid. Use HHMM (e.g. 1830) — hours 00-23, minutes 00-59.');
+    return err('Projected time is invalid. Use HHMM (e.g. 1830) — hours 00-23, minutes 00-59.');
+  }
+  if (elapsed === 0) return err('Projected time equals observation time.');
 
-  // signed decimal degrees
-  const lat1 = (latHem === 'N' ? 1 : -1) * (latDeg + latMin/60);
-  const lon1 = (lonHem === 'W' ? -1 : 1) * (lonDeg + lonMin/60);
   const distNm = speed * elapsed;
+  const proj   = gcProject(lat1, lon1, direction, distNm);
+  const fLat   = formatCoord(proj.lat, false);
+  const fLon   = formatCoord(proj.lon, true);
 
-  const proj = gcProject(lat1, lon1, direction, distNm);
-  const fLat = formatCoord(proj.lat, false);
-  const fLon = formatCoord(proj.lon, true);
+  // Resolution-based error only: half the input resolution
+  // DDD.D -> 0.05 deg -> 3.0 nm, DDD MM.MM -> 0.005 min -> 0.005 nm
+  const errorRadiusNm = fmt === 'ddd' ? 3.0 : 0.005;
+  const errorRadiusM  = errorRadiusNm * 1852;
 
   // Display results
   document.getElementById('res-lat').innerHTML =
@@ -580,6 +707,7 @@ function calculate() {
   document.getElementById('res-elapsed').textContent = elapsed.toFixed(2);
   document.getElementById('res-dlat').textContent    = proj.lat.toFixed(4);
   document.getElementById('res-dlon').textContent    = proj.lon.toFixed(4);
+  document.getElementById('res-error').textContent   = errorRadiusNm.toFixed(1);
   document.getElementById('result-card').classList.add('visible');
 
   // ── Update map ───────────────────────────────────────────
@@ -591,22 +719,15 @@ function calculate() {
   const startLatLng = [lat1, lon1];
   const endLatLng   = [proj.lat, proj.lon];
 
-  // Error circle: 12 nm per hour elapsed, converted to meters for Leaflet
-  const ERROR_RATE_NM_HR = 2.5;
-  const errorRadiusNm = ERROR_RATE_NM_HR * elapsed;
-  const errorRadiusM  = errorRadiusNm * 1852;
-
-  document.getElementById('res-error').textContent = errorRadiusNm.toFixed(1);
-
   errorCircle = L.circle(endLatLng, {
     radius: errorRadiusM,
     color: '#52b788',
-    weight: 1.5,
-    dashArray: '4 4',
+    weight: 2,
+    dashArray: '6 3',
     fill: true,
     fillColor: '#52b788',
-    fillOpacity: 0.08,
-    opacity: 0.55
+    fillOpacity: 0.25,
+    opacity: 0.9
   }).addTo(map);
 
   trackLine = L.polyline([startLatLng, endLatLng], {
@@ -634,7 +755,6 @@ function calculate() {
     `)
     .openPopup();
 
-  // fit bounds to include the full error circle
   const circleBounds = errorCircle.getBounds();
   map.fitBounds(circleBounds.extend(startLatLng), { padding: [60, 60] });
 }
@@ -649,6 +769,9 @@ function fmtPopupCoord(decDeg, isLon) {
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter') calculate();
 });
+
+// ── Coord format toggle ────────────────────────────────────
+document.getElementById('coord-format').addEventListener('change', toggleCoordFormat);
 </script>
 </body>
 </html>
