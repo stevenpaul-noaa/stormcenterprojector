@@ -1,0 +1,654 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AOC Storm Center Projection</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  :root {
+    --navy:    #0a1628;
+    --navy2:   #0f2044;
+    --navy3:   #162d5a;
+    --cyan:    #00b4d8;
+    --cyan2:   #48cae4;
+    --cyan-dim:#005f73;
+    --white:   #e8f4f8;
+    --muted:   #7a9bb5;
+    --warn:    #f4a261;
+    --green:   #52b788;
+    --red:     #e63946;
+    --border:  #1e3a5f;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--navy);
+    color: var(--white);
+    font-family: 'Segoe UI', system-ui, sans-serif;
+    min-height: 100vh;
+  }
+
+  /* ── Header ── */
+  header {
+    background: var(--navy2);
+    border-bottom: 2px solid var(--cyan-dim);
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .noaa-badge {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .noaa-emblem {
+    width: 48px; height: 48px;
+    border-radius: 50%;
+    background: conic-gradient(from 0deg, #003087, #0077c8, #00b4d8, #003087);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 900; font-size: 11px; color: white;
+    letter-spacing: 0.5px;
+    border: 2px solid var(--cyan);
+    flex-shrink: 0;
+  }
+  .header-text h1 {
+    font-size: 1.1rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: var(--cyan);
+    text-transform: uppercase;
+  }
+  .header-text p {
+    font-size: 0.72rem;
+    color: var(--muted);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    margin-top: 2px;
+  }
+  .header-right {
+    margin-left: auto;
+    font-family: 'Courier New', monospace;
+    font-size: 0.75rem;
+    color: var(--muted);
+    text-align: right;
+  }
+  #utc-clock {
+    font-size: 1.1rem;
+    color: var(--cyan2);
+    font-weight: 700;
+    letter-spacing: 0.1em;
+  }
+
+  /* ── Main layout ── */
+  .main {
+    display: grid;
+    grid-template-columns: 380px 1fr;
+    gap: 0;
+    height: calc(100vh - 80px);
+  }
+
+  /* ── Left panel ── */
+  .panel {
+    background: var(--navy2);
+    border-right: 1px solid var(--border);
+    overflow-y: auto;
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .section-label {
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    color: var(--cyan);
+    border-bottom: 1px solid var(--cyan-dim);
+    padding-bottom: 6px;
+    margin-bottom: 12px;
+  }
+
+  /* ── Coord row ── */
+  .coord-row {
+    display: grid;
+    grid-template-columns: 70px 90px 70px 50px;
+    gap: 6px;
+    align-items: end;
+    margin-bottom: 10px;
+  }
+  .coord-row.time-row {
+    grid-template-columns: 1fr;
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .field label {
+    font-size: 0.62rem;
+    color: var(--muted);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    font-weight: 600;
+  }
+  .field input, .field select {
+    background: var(--navy3);
+    border: 1px solid var(--border);
+    color: var(--white);
+    font-family: 'Courier New', monospace;
+    font-size: 1rem;
+    padding: 7px 8px;
+    border-radius: 4px;
+    width: 100%;
+    transition: border-color 0.15s;
+  }
+  .field input:focus, .field select:focus {
+    outline: none;
+    border-color: var(--cyan);
+  }
+  .field select option { background: var(--navy2); }
+
+  /* movement fields side by side */
+  .two-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+
+  /* ── Calculate button ── */
+  .calc-btn {
+    background: var(--cyan);
+    color: var(--navy);
+    border: none;
+    padding: 12px;
+    font-size: 0.85rem;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    border-radius: 5px;
+    cursor: pointer;
+    width: 100%;
+    transition: background 0.15s, transform 0.1s;
+  }
+  .calc-btn:hover { background: var(--cyan2); }
+  .calc-btn:active { transform: scale(0.98); }
+
+  /* ── Result card ── */
+  .result-card {
+    background: var(--navy3);
+    border: 1px solid var(--cyan-dim);
+    border-radius: 6px;
+    padding: 14px 16px;
+    display: none;
+  }
+  .result-card.visible { display: block; }
+
+  .result-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px;
+    margin-top: 10px;
+  }
+  .result-item {}
+  .result-item .rlabel {
+    font-size: 0.6rem;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    margin-bottom: 3px;
+  }
+  .result-item .rvalue {
+    font-family: 'Courier New', monospace;
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--cyan2);
+    letter-spacing: 0.06em;
+  }
+  .result-item .rvalue .hem {
+    font-size: 0.85rem;
+    color: var(--warn);
+    margin-left: 4px;
+  }
+
+  .result-meta {
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .meta-item:last-child {
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--border);
+    padding-top: 8px;
+    margin-top: 2px;
+    color: #52b788;
+  }
+  .meta-item:last-child span { color: #52b788; }
+  .meta-item {
+    font-size: 0.72rem;
+    color: var(--muted);
+  }
+  .meta-item span {
+    color: var(--white);
+    font-family: 'Courier New', monospace;
+  }
+
+  .error-msg {
+    color: var(--red);
+    font-size: 0.78rem;
+    margin-top: 6px;
+    display: none;
+  }
+  .error-msg.visible { display: block; }
+
+  /* ── Map ── */
+  #map {
+    width: 100%;
+    height: 100%;
+    background: #0a1e35;
+  }
+
+  /* leaflet dark overrides */
+  .leaflet-tile { filter: brightness(0.75) saturate(0.6) hue-rotate(195deg); }
+  .leaflet-container { background: #0a1628; }
+  .leaflet-control-zoom a {
+    background: var(--navy2) !important;
+    color: var(--cyan) !important;
+    border-color: var(--border) !important;
+  }
+  .leaflet-control-attribution {
+    background: rgba(10,22,40,0.8) !important;
+    color: var(--muted) !important;
+    font-size: 10px !important;
+  }
+  .leaflet-control-attribution a { color: var(--cyan-dim) !important; }
+
+  /* custom popup */
+  .leaflet-popup-content-wrapper {
+    background: var(--navy2) !important;
+    color: var(--white) !important;
+    border: 1px solid var(--cyan-dim) !important;
+    border-radius: 4px !important;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.6) !important;
+  }
+  .leaflet-popup-tip { background: var(--navy2) !important; }
+  .leaflet-popup-content {
+    font-family: 'Courier New', monospace;
+    font-size: 0.8rem;
+    line-height: 1.6;
+    color: var(--white);
+    margin: 10px 14px !important;
+  }
+  .popup-title {
+    font-weight: 700;
+    color: var(--cyan);
+    letter-spacing: 0.08em;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    margin-bottom: 4px;
+  }
+
+  /* scrollbar */
+  .panel::-webkit-scrollbar { width: 5px; }
+  .panel::-webkit-scrollbar-track { background: var(--navy); }
+  .panel::-webkit-scrollbar-thumb { background: var(--cyan-dim); border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="noaa-badge">
+    <div class="noaa-emblem">NOAA</div>
+    <div class="header-text">
+      <h1>Storm Center Projection</h1>
+      <p>Aircraft Operations Center &nbsp;·&nbsp; Great Circle Navigation</p>
+    </div>
+  </div>
+  <div class="header-right">
+    <div id="utc-clock">----Z</div>
+    <div style="margin-top:2px;">UTC</div>
+  </div>
+</header>
+
+<div class="main">
+  <div class="panel">
+
+    <!-- Last Reported Position -->
+    <div>
+      <div class="section-label">Last Reported Position</div>
+
+      <div style="font-size:0.62rem;color:var(--muted);margin-bottom:6px;letter-spacing:0.05em;">LATITUDE</div>
+      <div class="coord-row">
+        <div class="field">
+          <label>DDD</label>
+          <input type="number" id="lat-deg" min="0" max="90" placeholder="25">
+        </div>
+        <div class="field">
+          <label>MM.MM</label>
+          <input type="number" id="lat-min" min="0" max="59.99" step="0.01" placeholder="30.00">
+        </div>
+        <div class="field">
+          <label>&nbsp;</label>
+          <select id="lat-hem">
+            <option value="N">N</option>
+            <option value="S">S</option>
+          </select>
+        </div>
+      </div>
+
+      <div style="font-size:0.62rem;color:var(--muted);margin-bottom:6px;margin-top:2px;letter-spacing:0.05em;">LONGITUDE</div>
+      <div class="coord-row">
+        <div class="field">
+          <label>DDD</label>
+          <input type="number" id="lon-deg" min="0" max="180" placeholder="080">
+        </div>
+        <div class="field">
+          <label>MM.MM</label>
+          <input type="number" id="lon-min" min="0" max="59.99" step="0.01" placeholder="00.00">
+        </div>
+        <div class="field">
+          <label>&nbsp;</label>
+          <select id="lon-hem">
+            <option value="W">W</option>
+            <option value="E">E</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="field" style="margin-top:4px;">
+        <label>Observation Time (HHMM UTC)</label>
+        <input type="text" id="obs-time" maxlength="4" placeholder="1800" style="width:120px;font-size:1.1rem;letter-spacing:0.15em;">
+      </div>
+    </div>
+
+    <!-- Storm Movement -->
+    <div>
+      <div class="section-label">Current Storm Movement</div>
+      <div class="two-col">
+        <div class="field">
+          <label>Direction (°)</label>
+          <input type="number" id="direction" min="0" max="360" placeholder="315">
+        </div>
+        <div class="field">
+          <label>Speed (kts)</label>
+          <input type="number" id="speed" min="0" max="200" placeholder="12">
+        </div>
+      </div>
+    </div>
+
+    <!-- Projection Time -->
+    <div>
+      <div class="section-label">Projection</div>
+      <div class="field">
+        <label>Projected Time (HHMM UTC)</label>
+        <input type="text" id="proj-time" maxlength="4" placeholder="0600" style="width:120px;font-size:1.1rem;letter-spacing:0.15em;">
+      </div>
+    </div>
+
+    <button class="calc-btn" onclick="calculate()">▶ &nbsp;Calculate Projection</button>
+
+    <div class="error-msg" id="error-msg"></div>
+
+    <!-- Result -->
+    <div class="result-card" id="result-card">
+      <div class="section-label">Projected Position</div>
+      <div class="result-grid">
+        <div class="result-item">
+          <div class="rlabel">Latitude</div>
+          <div class="rvalue" id="res-lat">—</div>
+        </div>
+        <div class="result-item">
+          <div class="rlabel">Longitude</div>
+          <div class="rvalue" id="res-lon">—</div>
+        </div>
+      </div>
+      <div class="result-meta">
+        <div class="meta-item">Distance: <span id="res-dist">—</span> nm</div>
+        <div class="meta-item">Error radius: <span id="res-error">—</span> nm</div>
+        <div class="meta-item">Elapsed: <span id="res-elapsed">—</span> hrs</div>
+        <div class="meta-item">Decimal Lat: <span id="res-dlat">—</span></div>
+        <div class="meta-item">Decimal Lon: <span id="res-dlon">—</span></div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- Map -->
+  <div id="map"></div>
+</div>
+
+<script>
+// ── UTC Clock ──────────────────────────────────────────────
+function updateClock() {
+  const now = new Date();
+  const h = String(now.getUTCHours()).padStart(2,'0');
+  const m = String(now.getUTCMinutes()).padStart(2,'0');
+  const s = String(now.getUTCSeconds()).padStart(2,'0');
+  document.getElementById('utc-clock').textContent = `${h}${m}${s}Z`;
+}
+setInterval(updateClock, 1000);
+updateClock();
+
+// ── Map init ──────────────────────────────────────────────
+const map = L.map('map', { zoomControl: true }).setView([25, -70], 5);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© OpenStreetMap contributors',
+  maxZoom: 12
+}).addTo(map);
+
+let markerStart = null, markerEnd = null, trackLine = null, coneLayer = null, errorCircle = null;
+
+function hurricaneIcon() {
+  return L.divIcon({
+    className: '',
+    html: `<img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACMAAAAiCAYAAADVhWD8AAADc0lEQVRYR+1YT0gUYRT/jdO6ruFu5a6RTghRpzqVdFEk+nOoQ+JJCIqQPI6d0k5BnbJL5EDQP+kPBNEhvHToz0WSDmkn6ZII4pdiu1ZaabqO03u7jizLzjff7K7QoQ+W3WW++d5vfu+933tvNPxDS9tULH2DNeht+6lqY9PAOA4q0I3QgmXsZjBRs30K/VZa07DmBa4kMI5phrMHW2Cj1RCNSeB0CPp2B/YevkKWYzuAlR/AEv/XoE8A9vg2YHgRxiSD1CxrOXuthDUPY+8viJMhoIMOj3wDDnodtxOYTANzDIr2fk4BCw4wXgd8ovvfFg2GQaxAnIkBbX4AUtCHVmB/qO/CKKroYxkVGkSGpfwViBl2y6pltXwHrhL9zV4skFs+0pO/2wrDijpiIjdOHGekWtOaFksC48CIpCAuxYHOWaBRBoSesGeLM/Ie3Y/sDP3rMeEXEUrMOCbCKUu/Z8M+63cgxwaB/akDzythPI0CX7zcEthNnKIzGm5WgBI14GJ3UXY9rIdxXwWQLzNfEepMIH1F5hoZRmaKgzhu2l2ahUwKey0pGM6aCMQzWcaokkUB378LxmUZQ1Iw08CtYtxTCCAzlEToWh3SA4GZKScrOcbHIjDa89Pdve7JDMfKGtIPVN2guq8WOO4qrlI2sbilrNtKqawKwt2nQ3+SgH1OWfQ4nZMahmQqGxSEu59icDgB40ShQC7oJlbbJMTr/2AKUZ6E/lhF/oO6K3DMsAHqPY7NAW+CGvNTY5nWeKY268wSxAs6/EC5AHGtWoLREYMYV84md2OpdSnfIJeEeuBiYAXmGzirZiCul6MkuKzk9rxKope7KdtUzdyJw24ttnLzeTLl9S0H+YCmIS4kgPPFVPBMxTbNHr+Oz7efyQXFQf0bwiS3HaUqXKPCVBYICIi8l2E7ymA2GmmaEtO9bYdpzLjhPxlgIG6iTwVIMDAvEV49hRYe0qgpb/Fx1xh14ncbDiFb9UdRcBoIFMDciPOkuIzZVppKj8Rg75eB4IyZBwa5EffSEplmbbiJFZemvWb6rnXHUx5N/WKDAfCUSAe9ckFwC+IXrFLR4xReABrceZlcESUj+/im9dG1kn9T8M674yk1SXOZcSRvUCtWsQu3EPwGASNVQNMfaEaYQUZNMZUJMsoK7ndkbxPKCqbYw0q97y+/OVIy0Ub1cAAAAABJRU5ErkJggg==" width="36" height="36" style="filter: drop-shadow(0 0 4px rgba(244,162,97,0.6));">`,
+    iconSize:[36,36], iconAnchor:[18,18], popupAnchor:[0,-20]
+  });
+}
+
+function forecastIcon() {
+  // NHC-style forecast position: open circle with crosshair
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 28 28">
+    <!-- crosshair lines -->
+    <line x1="14" y1="2"  x2="14" y2="10" stroke="#52b788" stroke-width="1.8" stroke-linecap="round"/>
+    <line x1="14" y1="18" x2="14" y2="26" stroke="#52b788" stroke-width="1.8" stroke-linecap="round"/>
+    <line x1="2"  y1="14" x2="10" y2="14" stroke="#52b788" stroke-width="1.8" stroke-linecap="round"/>
+    <line x1="18" y1="14" x2="26" y2="14" stroke="#52b788" stroke-width="1.8" stroke-linecap="round"/>
+    <!-- open circle -->
+    <circle cx="14" cy="14" r="5.5" fill="none" stroke="#52b788" stroke-width="2"/>
+  </svg>`;
+  return L.divIcon({
+    className: '',
+    html: svg,
+    iconSize:[28,28], iconAnchor:[14,14], popupAnchor:[0,-16]
+  });
+}
+
+// ── Great Circle Math ──────────────────────────────────────
+const R_NM = 3440.065;
+
+function toRadians(d) { return d * Math.PI / 180; }
+function toDegrees(r) { return r * 180 / Math.PI; }
+
+function gcProject(lat1deg, lon1deg, bearingDeg, distNm) {
+  const lat1 = toRadians(lat1deg);
+  const lon1 = toRadians(lon1deg);
+  const brng = toRadians(bearingDeg);
+  const d    = distNm / R_NM;
+
+  const lat2 = Math.asin(
+    Math.sin(lat1)*Math.cos(d) +
+    Math.cos(lat1)*Math.sin(d)*Math.cos(brng)
+  );
+  const lon2 = lon1 + Math.atan2(
+    Math.sin(brng) * Math.sin(d) * Math.cos(lat1),
+    Math.cos(d) - Math.sin(lat1) * Math.sin(lat2)
+  );
+
+  const lon2deg = ((toDegrees(lon2) + 540) % 360) - 180;
+  return { lat: toDegrees(lat2), lon: lon2deg };
+}
+
+// ── Time helpers ───────────────────────────────────────────
+function parseHHMM(str) {
+  str = str.trim().padStart(4,'0');
+  const h = parseInt(str.substring(0,2), 10);
+  const m = parseInt(str.substring(2,4), 10);
+  if (h > 23 || m > 59) return null;
+  return h + m/60;
+}
+
+function elapsedHours(obsStr, projStr) {
+  const obs  = parseHHMM(obsStr);
+  const proj = parseHHMM(projStr);
+  if (obs === null || proj === null) return null;
+  let diff = proj - obs;
+  if (diff < 0) diff += 24; // overnight rollover
+  return diff;
+}
+
+// ── Format coord ───────────────────────────────────────────
+function formatCoord(decDeg, isLon) {
+  const sign = decDeg >= 0 ? 1 : -1;
+  const abs  = Math.abs(decDeg);
+  const deg  = Math.floor(abs);
+  const min  = (abs - deg) * 60;
+  const hem  = isLon
+    ? (sign >= 0 ? 'E' : 'W')
+    : (sign >= 0 ? 'N' : 'S');
+  const degStr = isLon ? String(deg).padStart(3,'0') : String(deg).padStart(2,'0');
+  const minStr = min.toFixed(2).padStart(5,'0');
+  return { deg, min, hem, degStr, minStr, display: `${degStr}° ${minStr}' ${hem}` };
+}
+
+// ── Main calculate ─────────────────────────────────────────
+function calculate() {
+  const errEl = document.getElementById('error-msg');
+  errEl.classList.remove('visible');
+
+  function err(msg) {
+    errEl.textContent = msg;
+    errEl.classList.add('visible');
+    document.getElementById('result-card').classList.remove('visible');
+  }
+
+  const latDeg = parseFloat(document.getElementById('lat-deg').value);
+  const latMin = parseFloat(document.getElementById('lat-min').value);
+  const latHem = document.getElementById('lat-hem').value;
+  const lonDeg = parseFloat(document.getElementById('lon-deg').value);
+  const lonMin = parseFloat(document.getElementById('lon-min').value);
+  const lonHem = document.getElementById('lon-hem').value;
+  const obsTimeStr  = document.getElementById('obs-time').value;
+  const projTimeStr = document.getElementById('proj-time').value;
+  const direction   = parseFloat(document.getElementById('direction').value);
+  const speed       = parseFloat(document.getElementById('speed').value);
+
+  if (isNaN(latDeg)||isNaN(latMin)||isNaN(lonDeg)||isNaN(lonMin))
+    return err('Please enter a complete last reported position.');
+  if (isNaN(direction)) return err('Please enter storm direction (°).');
+  if (isNaN(speed))     return err('Please enter storm speed (kts).');
+  if (!obsTimeStr)      return err('Please enter observation time.');
+  if (!projTimeStr)     return err('Please enter projected time.');
+
+  const elapsed = elapsedHours(obsTimeStr, projTimeStr);
+  if (elapsed === null) return err('Invalid time format. Use HHMM (e.g. 1830).');
+  if (elapsed === 0)    return err('Projected time equals observation time.');
+
+  // signed decimal degrees
+  const lat1 = (latHem === 'N' ? 1 : -1) * (latDeg + latMin/60);
+  const lon1 = (lonHem === 'W' ? -1 : 1) * (lonDeg + lonMin/60);
+  const distNm = speed * elapsed;
+
+  const proj = gcProject(lat1, lon1, direction, distNm);
+  const fLat = formatCoord(proj.lat, false);
+  const fLon = formatCoord(proj.lon, true);
+
+  // Display results
+  document.getElementById('res-lat').innerHTML =
+    `${fLat.degStr}° ${fLat.minStr}'<span class="hem">${fLat.hem}</span>`;
+  document.getElementById('res-lon').innerHTML =
+    `${fLon.degStr}° ${fLon.minStr}'<span class="hem">${fLon.hem}</span>`;
+  document.getElementById('res-dist').textContent    = distNm.toFixed(1);
+  document.getElementById('res-elapsed').textContent = elapsed.toFixed(2);
+  document.getElementById('res-dlat').textContent    = proj.lat.toFixed(4);
+  document.getElementById('res-dlon').textContent    = proj.lon.toFixed(4);
+  document.getElementById('result-card').classList.add('visible');
+
+  // ── Update map ───────────────────────────────────────────
+  if (markerStart)  map.removeLayer(markerStart);
+  if (markerEnd)    map.removeLayer(markerEnd);
+  if (trackLine)    map.removeLayer(trackLine);
+  if (errorCircle)  map.removeLayer(errorCircle);
+
+  const startLatLng = [lat1, lon1];
+  const endLatLng   = [proj.lat, proj.lon];
+
+  // Error circle: 12 nm per hour elapsed, converted to meters for Leaflet
+  const ERROR_RATE_NM_HR = 2.5;
+  const errorRadiusNm = ERROR_RATE_NM_HR * elapsed;
+  const errorRadiusM  = errorRadiusNm * 1852;
+
+  document.getElementById('res-error').textContent = errorRadiusNm.toFixed(1);
+
+  errorCircle = L.circle(endLatLng, {
+    radius: errorRadiusM,
+    color: '#52b788',
+    weight: 1.5,
+    dashArray: '4 4',
+    fill: true,
+    fillColor: '#52b788',
+    fillOpacity: 0.08,
+    opacity: 0.55
+  }).addTo(map);
+
+  trackLine = L.polyline([startLatLng, endLatLng], {
+    color: '#00b4d8', weight: 2.5, dashArray: '6 5', opacity: 0.85
+  }).addTo(map);
+
+  markerStart = L.marker(startLatLng, { icon: hurricaneIcon() })
+    .addTo(map)
+    .bindPopup(`
+      <div class="popup-title">Last Reported Position</div>
+      ${fmtPopupCoord(lat1, false)}<br>
+      ${fmtPopupCoord(lon1, true)}<br>
+      <span style="color:var(--muted)">Time: </span>${obsTimeStr.padStart(4,'0')}Z
+    `);
+
+  markerEnd = L.marker(endLatLng, { icon: forecastIcon() })
+    .addTo(map)
+    .bindPopup(`
+      <div class="popup-title">Projected Position</div>
+      ${fmtPopupCoord(proj.lat, false)}<br>
+      ${fmtPopupCoord(proj.lon, true)}<br>
+      <span style="color:var(--muted)">Time: </span>${projTimeStr.padStart(4,'0')}Z<br>
+      <span style="color:var(--muted)">Distance: </span>${distNm.toFixed(1)} nm<br>
+      <span style="color:var(--muted)">Error radius: </span>${errorRadiusNm.toFixed(1)} nm
+    `)
+    .openPopup();
+
+  // fit bounds to include the full error circle
+  const circleBounds = errorCircle.getBounds();
+  map.fitBounds(circleBounds.extend(startLatLng), { padding: [60, 60] });
+}
+
+function fmtPopupCoord(decDeg, isLon) {
+  const f = formatCoord(decDeg, isLon);
+  const label = isLon ? 'Lon' : 'Lat';
+  return `<span style="color:var(--muted)">${label}: </span>${f.degStr}° ${f.minStr}' ${f.hem}`;
+}
+
+// ── Enter key support ──────────────────────────────────────
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter') calculate();
+});
+</script>
+</body>
+</html>
